@@ -5,14 +5,12 @@ ARG TARGETARCH
 ARG VERSION
 
 COPY . /src
-RUN cd /src && GOOS=linux GOARCH=$TARGETARCH go build -a -ldflags="-X 'github.com/hsiaoairplane/argocd-applicationset-namespaces-generator-plugin/cmd/version.Version=$VERSION'" -o /bin/argocd-applicationset-namespaces-generator-plugin
+RUN cd /src && CGO_ENABLED=0 GOOS=linux GOARCH=$TARGETARCH go build -a -ldflags="-X 'github.com/hsiaoairplane/argocd-applicationset-namespaces-generator-plugin/cmd/version.Version=$VERSION'" -o /bin/argocd-applicationset-namespaces-generator-plugin
 
-FROM golang:1.27
+FROM gcr.io/distroless/static:nonroot
 
 COPY --from=build /bin/argocd-applicationset-namespaces-generator-plugin /usr/local/bin/argocd-applicationset-namespaces-generator-plugin
 
-RUN useradd -s /bin/bash -u 999 argocd
-WORKDIR /home/argocd
-USER argocd
+USER 65532:65532
 
 ENTRYPOINT ["/usr/local/bin/argocd-applicationset-namespaces-generator-plugin", "server"]
