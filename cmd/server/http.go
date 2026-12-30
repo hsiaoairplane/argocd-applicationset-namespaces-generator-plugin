@@ -2,12 +2,16 @@ package server
 
 import (
 	"context"
+	"crypto/subtle"
 	"encoding/json"
 	"log/slog"
 	"net/http"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
+
+// maxRequestBodyBytes caps the request body, which only carries a label selector.
+const maxRequestBodyBytes = 1 << 20 // 1 MiB
 
 type PluginParameters struct {
 	LabelSelector metav1.LabelSelector `json:"labelSelector,omitempty"`
@@ -49,7 +53,7 @@ func (c *ServerConfig) secretsHandler(ctx context.Context) func(http.ResponseWri
 			_, _ = w.Write([]byte("Unsupported media type"))
 			return
 		}
-		if c.ListenToken != "" && r.Header.Get("Authorization") != "Bearer "+c.ListenToken {
+		if c.ListenToken != "" && subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), []byte("Bearer "+c.ListenToken)) != 1 {
 			slog.Debug("Unauthorized", "address", r.RemoteAddr, "url", r.URL.String())
 			w.WriteHeader(http.StatusUnauthorized)
 			_, _ = w.Write([]byte("Unauthorized"))
@@ -57,7 +61,7 @@ func (c *ServerConfig) secretsHandler(ctx context.Context) func(http.ResponseWri
 		}
 
 		input := ServiceRequest{}
-		if err := json.NewDecoder(r.Body).Decode(&input); err != nil {
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxRequestBodyBytes)).Decode(&input); err != nil {
 			slog.Debug("Unable to read input json", "address", r.RemoteAddr, "error", err)
 			w.WriteHeader(http.StatusBadRequest)
 			_, _ = w.Write([]byte("Bad request"))
